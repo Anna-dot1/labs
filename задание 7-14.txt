@@ -1,0 +1,556 @@
+
+-----------------------------------------------------------------------Задание 7
+
+pub trait Logger {
+    fn log(&self, verbosity: u8, message: &str);
+}
+
+struct StderrLogger;
+
+// Реализация Logger для StderrLogger (выводит все сообщения)
+impl Logger for StderrLogger {
+    fn log(&self, verbosity: u8, message: &str) {
+        eprintln!("verbosity={verbosity}: {message}");
+    }
+}
+
+struct VerbosityFilter {
+    max_verbosity: u8,
+    inner: StderrLogger,
+}
+
+// Реализация Logger для VerbosityFilter с фильтрацией по уровню
+impl Logger for VerbosityFilter {
+    fn log(&self, verbosity: u8, message: &str) {
+        if verbosity <= self.max_verbosity {
+            self.inner.log(verbosity, message);
+        }
+    }
+}
+
+fn main() {
+    let logger = VerbosityFilter { max_verbosity: 3, inner: StderrLogger };
+    logger.log(5, "Меня тут быть не должно");   // не будет выведено, т.к. 5 > 3
+    logger.log(2, "Сообщение");  // будет выведено
+}
+
+
+------------------------------------------------------------------------Задание 8 (Тесты)
+
+use std::cmp::Ordering;
+
+fn min<T: Ord>(a: T, b: T) -> T {
+    match a.cmp(&b) {
+        Ordering::Less | Ordering::Equal => a,
+        Ordering::Greater => b,
+    }
+}
+
+fn main() {
+    assert_eq!(min(0, 10), 0);
+    assert_eq!(min(500, 123), 123);
+
+    assert_eq!(min('a', 'z'), 'a');
+    assert_eq!(min('7', '1'), '1');
+
+    assert_eq!(min("hello", "goodbye"), "goodbye");
+    assert_eq!(min("bat", "armadillo"), "armadillo");
+}
+
+------------------------------------------------------------------------Задание 9 (Счетчик)
+
+use std::collections::HashMap;
+use std::hash::Hash;
+
+/// Counter определяет количество значений типа T в коллекции.
+struct Counter<T> {
+    values: HashMap<T, u64>,
+}
+
+impl<T> Counter<T> {
+    /// Создаем новый счетчик Counter.
+    fn new() -> Self {
+        Counter {
+            values: HashMap::new(),
+        }
+    }
+}
+
+impl<T: Eq + Hash> Counter<T> {
+    /// Считает количество появлений заданного значения.
+    fn count(&mut self, value: T) {
+        if let Some(count) = self.values.get_mut(&value) {
+            *count += 1;
+        } else {
+            self.values.insert(value, 1);
+        }
+    }
+
+    /// Возвращает количество появлений заданного значения.
+    fn times_seen(&self, value: T) -> u64 {
+        self.values.get(&value).copied().unwrap_or_default()
+    }
+}
+
+fn main() {
+    let mut ctr = Counter::new();
+    ctr.count(13);
+    ctr.count(14);
+    ctr.count(16);
+    ctr.count(14);
+    ctr.count(14);
+    ctr.count(11);
+    ctr.count(17);
+    ctr.count(14);
+    ctr.count(11);
+    ctr.count(17);
+
+    for i in 10..20 {
+        println!("Значение {} видели {} раз", i, ctr.times_seen(i));
+    }
+
+    let mut strctr = Counter::new();
+    strctr.count("apple");
+    strctr.count("orange");
+    strctr.count("apple");
+    println!("Получили {} яблок", strctr.times_seen("apple"));
+}
+
+
+-----------------------------------------------------------------------Задание 10 (дешифратор)
+
+use std::io::Read;
+
+struct RotDecoder<R: Read> {
+    input: R,
+    rot: u8,
+}
+
+impl<R: Read> Read for RotDecoder<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.input.read(buf)?;
+        for b in &mut buf[..n] {
+            if b.is_ascii_alphabetic() {
+                let base = if b.is_ascii_lowercase() { b'a' } else { b'A' };
+                *b = base + ((*b - base + self.rot) % 26);
+            }
+        }
+        Ok(n)
+    }
+}
+
+fn main() {
+    let mut rot =
+        RotDecoder { input: "Gb trg gb gur bgure fvqr!".as_bytes(), rot: 13 };
+    let mut result = String::new();
+    rot.read_to_string(&mut result).unwrap();
+    println!("{}", result);
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn joke() {
+        let mut rot =
+            RotDecoder { input: "Gb trg gb gur bgure fvqr!".as_bytes(), rot: 13 };
+        let mut result = String::new();
+        rot.read_to_string(&mut result).unwrap();
+        assert_eq!(&result, "To get to the other side!");
+    }
+
+    #[test]
+    fn binary() {
+        let input: Vec<u8> = (0..=255u8).collect();
+        let mut rot = RotDecoder::<&[u8]> { input: input.as_ref(), rot: 13 };
+        let mut buf = [0u8; 256];
+        assert_eq!(rot.read(&mut buf).unwrap(), 256);
+        for i in 0..=255 {
+            if input[i] != buf[i] {
+                assert!(input[i].is_ascii_alphabetic());
+                assert!(buf[i].is_ascii_alphabetic());
+            }
+        }
+    }
+}
+
+
+
+-----------------------------------------------------------------------Задание 11
+
+pub trait Logger {
+    fn log(&self, verbosity: u8, message: &str);
+}
+
+struct StderrLogger;
+
+impl Logger for StderrLogger {
+    fn log(&self, verbosity: u8, message: &str) {
+        eprintln!("verbosity={verbosity}: {message}");
+    }
+}
+
+// Обобщённая структура, которая использует замыкание для фильтрации
+struct FilterLogger<L: Logger, F> {
+    inner: L,
+    predicate: F,
+}
+
+// Logger для FilterLogger, где F — замыкание, принимающее уровень важности
+impl<L: Logger, F> Logger for FilterLogger<L, F>
+where
+    F: Fn(u8) -> bool,
+{
+    fn log(&self, verbosity: u8, message: &str) {
+        if (self.predicate)(verbosity) {
+            self.inner.log(verbosity, message);
+        }
+    }
+}
+
+fn main() {
+    // Фильтрующий логгер с замыканием, пропускающим только сообщения уровня <= 3
+    let logger = FilterLogger {
+        inner: StderrLogger,
+        predicate: |v| v <= 3,
+    };
+    logger.log(5, "Какое то");   // не будет выведено, так как 5 > 3
+    logger.log(3, "Сообщение");  // будет выведено
+}
+
+
+-------------------------------------------------------------------------Задание 12 (пакет)
+
+#[derive(Debug)]
+enum Language {
+    Rust,
+    Java,
+    Perl,
+}
+
+#[derive(Clone, Debug)]
+struct Dependency {
+    name: String,
+    version_expression: String,
+}
+
+/// Описывает пакет программного обеспечения.
+#[derive(Debug)]
+struct Package {
+    name: String,
+    version: String,
+    authors: Vec<String>,
+    dependencies: Vec<Dependency>,
+    language: Option<Language>,
+}
+
+impl Package {
+    /// Возвращает этот пакет как зависимость необходимую для
+    /// компиляции другого пакета.
+    fn as_dependency(&self) -> Dependency {
+        Dependency {
+            name: self.name.clone(),
+            version_expression: self.version.clone(),
+        }
+    }
+}
+
+/// Компилятор пакета Package. Использует метод build() для создания пакета Package
+struct PackageBuilder(Package);
+
+impl PackageBuilder {
+    fn new(name: impl Into<String>) -> Self {
+        Self(Package {
+            name: name.into(),
+            version: String::new(),
+            authors: Vec::new(),
+            dependencies: Vec::new(),
+            language: None,
+        })
+    }
+
+    /// Задает версию пакета.
+    fn version(mut self, version: impl Into<String>) -> Self {
+        self.0.version = version.into();
+        self
+    }
+
+    /// Задает автора пакета.
+    fn authors(mut self, authors: Vec<String>) -> Self {
+        self.0.authors = authors;
+        self
+    }
+
+    /// Добавляет зависимость.
+    fn dependency(mut self, dependency: Dependency) -> Self {
+        self.0.dependencies.push(dependency);
+        self
+    }
+
+    /// Задает язык. Если не указан язык, используется значение по умолчанию None.
+    fn language(mut self, language: Language) -> Self {
+        self.0.language = Some(language);
+        self
+    }
+
+    fn build(self) -> Package {
+        self.0
+    }
+}
+
+fn main() {
+    let base64 = PackageBuilder::new("base64").version("0.13").build();
+    let log = PackageBuilder::new("log").version("0.4").language(Language::Rust).build();
+    let serde = PackageBuilder::new("serde")
+        .authors(vec!["djmitche".into()])
+        .version(String::from("4.0"))
+        .dependency(base64.as_dependency())
+        .dependency(log.as_dependency())
+        .build();
+
+    println!("base64: Package {{");
+    println!("    name: \"{}\",", base64.name);
+    println!("    version: \"{}\",", base64.version);
+    println!("    authors: {:?},", base64.authors);
+    println!("    dependencies: {:?},", base64.dependencies);
+    println!("    language: {:?}", base64.language);
+    println!("}}");
+    println!();
+
+    println!("log: Package {{");
+    println!("    name: \"{}\",", log.name);
+    println!("    version: \"{}\",", log.version);
+    println!("    authors: {:?},", log.authors);
+    println!("    dependencies: {:?},", log.dependencies);
+    println!("    language: {:?}", log.language);
+    println!("}}");
+    println!();
+
+    println!("serde: Package {{");
+    println!("    name: \"{}\",", serde.name);
+    println!("    version: \"{}\",", serde.version);
+    println!("    authors: {:?},", serde.authors);
+    println!("    dependencies: {:?},", serde.dependencies);
+    println!("    language: {:?}", serde.language);
+    println!("}}");
+}
+
+
+---------------------------------------------------------------Задание 13
+
+/// Узел двоичного дерева.
+#[derive(Debug)]
+struct Node<T: Ord> {
+    value: T,
+    left: Subtree<T>,
+    right: Subtree<T>,
+}
+
+/// Возможно пустое поддерево.
+#[derive(Debug)]
+struct Subtree<T: Ord>(Option<Box<Node<T>>>);
+
+/// Контейнер сохраняющий множество значений, с помощью двоичного дерева.
+///
+/// Если одно значение добавляется несколько раз, сохраняется только одно.
+#[derive(Debug)]
+pub struct BinaryTree<T: Ord> {
+    root: Subtree<T>,
+}
+
+impl<T: Ord> BinaryTree<T> {
+    fn new() -> Self {
+        Self { root: Subtree::new() }
+    }
+
+    fn insert(&mut self, value: T) {
+        self.root.insert(value);
+    }
+
+    fn has(&self, value: &T) -> bool {
+        self.root.has(value)
+    }
+
+    fn len(&self) -> usize {
+        self.root.len()
+    }
+}
+
+// Реализуйте методы new, insert, len, и has для `Subtree`.
+impl<T: Ord> Subtree<T> {
+    fn new() -> Self {
+        Subtree(None)
+    }
+
+    fn insert(&mut self, value: T) {
+        match &mut self.0 {
+            None => {
+                self.0 = Some(Box::new(Node {
+                    value,
+                    left: Subtree::new(),
+                    right: Subtree::new(),
+                }));
+            }
+            Some(node) => {
+                if value < node.value {
+                    node.left.insert(value);
+                } else if value > node.value {
+                    node.right.insert(value);
+                }
+                // если равно — ничего не делаем
+            }
+        }
+    }
+
+    fn has(&self, value: &T) -> bool {
+        match &self.0 {
+            None => false,
+            Some(node) => {
+                if *value == node.value {
+                    true
+                } else if *value < node.value {
+                    node.left.has(value)
+                } else {
+                    node.right.has(value)
+                }
+            }
+        }
+    }
+
+    fn len(&self) -> usize {
+        match &self.0 {
+            None => 0,
+            Some(node) => 1 + node.left.len() + node.right.len(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn len() {
+    let mut tree = BinaryTree::new();  // Создаем пустое дерево
+    assert_eq!(tree.len(), 0);          // Длина = 0
+    
+    tree.insert(2);                      // Вставляем 2
+    assert_eq!(tree.len(), 1);          // Длина = 1
+    
+    tree.insert(1);                      // Вставляем 1
+    assert_eq!(tree.len(), 2);          // Длина = 2
+    
+    tree.insert(2);                      // Вставляем 2 еще раз (дубликат!)
+    assert_eq!(tree.len(), 2);          // Длина все еще 2 (дубликат не добавился)
+}
+
+    #[test]
+    fn has() {
+        let mut tree = BinaryTree::new();
+        fn check_has(tree: &BinaryTree<i32>, exp: &[bool]) {
+            let got: Vec<bool> =
+                (0..exp.len()).map(|i| tree.has(&(i as i32))).collect();
+            assert_eq!(&got, exp);
+        }
+
+        check_has(&tree, &[false, false, false, false, false]);
+        tree.insert(0);
+        check_has(&tree, &[true, false, false, false, false]);
+        tree.insert(4);
+        check_has(&tree, &[true, false, false, false, true]);
+        tree.insert(4); //дубликат
+        check_has(&tree, &[true, false, false, false, true]);
+        tree.insert(3);
+        check_has(&tree, &[true, false, false, true, true]);
+    }
+
+    #[test]
+    fn unbalanced() {
+        let mut tree = BinaryTree::new();
+        for i in 0..100 {
+            tree.insert(i);
+        }
+        assert_eq!(tree.len(), 100);
+        assert!(tree.has(&50));
+    }
+}
+
+
+---------------------------------------------------------------------- Задание 14
+
+
+#![allow(dead_code)]
+pub struct User {
+    name: String,
+    age: u32,
+    height: f32,
+    visit_count: u32,
+    last_blood_pressure: Option<(u32, u32)>,
+}
+
+pub struct Measurements {
+    height: f32,
+    blood_pressure: (u32, u32),
+}
+
+pub struct HealthReport<'a> {
+    patient_name: &'a str,
+    visit_count: u32,
+    height_change: f32,
+    blood_pressure_change: Option<(i32, i32)>,
+}
+
+impl User {
+    pub fn new(name: String, age: u32, height: f32) -> Self {
+        Self { name, age, height, visit_count: 0, last_blood_pressure: None }
+    }
+
+    pub fn visit_doctor(&mut self, measurements: Measurements) -> HealthReport {
+        let old_height = self.height;
+        let old_bp = self.last_blood_pressure;
+        
+        self.height = measurements.height;
+        self.visit_count += 1;
+        self.last_blood_pressure = Some(measurements.blood_pressure);
+        
+        let height_change = self.height - old_height;
+        let blood_pressure_change = old_bp.map(|(sys, dia)| {
+            (
+                measurements.blood_pressure.0 as i32 - sys as i32,
+                measurements.blood_pressure.1 as i32 - dia as i32,
+            )
+        });
+        
+        HealthReport {
+            patient_name: &self.name,
+            visit_count: self.visit_count,
+            height_change,
+            blood_pressure_change,
+        }
+    }
+}
+
+fn main() {
+    let bob = User::new(String::from("Bob"), 32, 155.2);
+    println!("Меня зовут {} и мой возраст {}", bob.name, bob.age);
+}
+
+#[test]
+fn test_visit() {
+    let mut bob = User::new(String::from("Гиппократ"), 32, 155.2);
+    assert_eq!(bob.visit_count, 0);
+    let report =
+        bob.visit_doctor(Measurements { height: 156.1, blood_pressure: (120, 80) });
+    assert_eq!(report.patient_name, "Гиппократ");
+    assert_eq!(report.visit_count, 1);
+    assert_eq!(report.blood_pressure_change, None);
+    assert!((report.height_change - 0.9).abs() < 0.00001);
+
+    let report =
+        bob.visit_doctor(Measurements { height: 156.1, blood_pressure: (115, 76) });
+
+    assert_eq!(report.visit_count, 2);
+    assert_eq!(report.blood_pressure_change, Some((-5, -4)));
+    assert_eq!(report.height_change, 0.0);
+}

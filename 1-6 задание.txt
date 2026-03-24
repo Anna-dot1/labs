@@ -1,0 +1,267 @@
+  
+ Rust: https://play.rust-lang.org/?version=stable&mode=debug&edition=2024
+  
+  --------   Задание 1
+ 
+fn fib(n: u32) -> u32 {
+    // если n равно 0 или 1, возвращаем само n
+    if n < 2 {
+        n // Возвращаем n (первое число Фибоначчи)
+    } else {
+        // Рекурсивный случай: F(n) = F(n-1) + F(n-2)
+        fib(n - 1) + fib(n - 2)
+    }
+}
+
+fn main() {
+    let n = 26; // Задаём номер числа Фибоначчи
+    // Выводим результат, подставляя n и значение, возвращённое функцией fib
+    println!("fib({n}) = {}", fib(n));
+}
+
+
+-----------   Задание 2
+
+fn collatz_length(mut n: u64) -> u64 {
+    let mut length = 1; // начинаем счёт с начального числа
+    while n != 1 {
+        if n % 2 == 0 {
+            n /= 2; // чётное
+        } else {
+            n = 3 * n + 1; // нечётное
+        }
+        length += 1; // увеличиваем счётчик после каждого шага
+    }
+    length
+}
+
+fn main() {
+    println!("Длина: {}", collatz_length(19));
+}
+
+
+------------- Задание 3
+
+ fn transpose(matrix: [[i32; 3]; 3]) -> [[i32; 3]; 3] {
+    let mut result = [[0; 3]; 3];
+    for i in 0..3 {
+        for j in 0..3 {
+            result[j][i] = matrix[i][j];
+        }
+    }
+    result
+}
+
+fn main() {
+    let matrix = [
+        [101, 102, 103],
+        [201, 202, 203],
+        [301, 302, 303],
+    ];
+
+    println!("Исходная матрица:");
+    for row in matrix.iter() {
+        println!("  {:?}", row);
+    }
+
+    let transposed = transpose(matrix);
+    
+    println!("\nТранспонированная матрица:");
+    for row in transposed.iter() {
+        println!("  {:?}", row);
+    }
+}
+
+------------- Задание 4 
+
+// Вычисляет модуль (длину) вектора
+// Принимает срез массива из f64, возвращает f64
+fn magnitude(vector: &[f64; 3]) -> f64 {
+    // Извлекаем координаты вектора для удобства
+    let x = vector[0]; // первая координата (индекс 0)
+    let y = vector[1]; // вторая координата (индекс 1)
+    let z = vector[2]; // третья координата (индекс 2)
+    
+    // Вычисляем сумму квадратов координат
+    let sum_of_squares = x * x + y * y + z * z;
+    
+    // Возвращаем квадратный корень из суммы квадратов
+    sum_of_squares.sqrt() // метод sqrt() вычисляет квадратный корень
+}
+
+// Нормализует вектор (делает его длину равной 1)
+// Принимает изменяемую ссылку на массив и изменяет его
+fn normalize(vector: &mut [f64; 3]) {
+    // Вычисляем текущий модуль вектора, используя функцию magnitude
+    let mag = magnitude(vector);
+    
+    // Делим каждую координату на модуль вектора
+    vector[0] /= mag; // x-координата делится на модуль
+    vector[1] /= mag; // y-координата делится на модуль
+    vector[2] /= mag; // z-координата делится на модуль
+}
+
+// Используйте эту функцию main для проверки своей работы.
+fn main() {
+    // Проверяем модуль единичного вектора (должен быть 1.0)
+    println!("Модуль единичного вектора: {}", magnitude(&[0.0, 1.0, 0.0]));
+
+    let mut v = [3.0, 4.0, 9.0]; // создаём изменяемый вектор
+    println!("Модуль {v:?}: {}", magnitude(&v)); // выводим исходный модуль
+    normalize(&mut v); // нормализуем вектор
+    println!("Модуль {v:?} после нормализации: {}", magnitude(&v)); // проверяем результат (должен быть 1.0)
+}
+
+
+----------------- Задание 5
+
+#[derive(Debug)]
+/// Событие лифта на которое должен реагировать контроллер.
+enum Event {
+    /// Кабина прибыла на этаж
+    CarArrived(i32),
+    /// Двери кабины открыты
+    CarDoorOpened,
+    /// Двери кабины закрыты
+    CarDoorClosed,
+    /// Кнопка вызова нажата на этаже (этаж, направление)
+    LobbyCallButtonPressed(i32, Direction),
+    /// Кнопка этажа нажата в кабине
+    CarFloorButtonPressed(i32),
+}
+
+/// A direction of travel.
+#[derive(Debug)]
+enum Direction {
+    Up,
+    Down,
+}
+
+/// Кабина приехала на заданный этаж.
+fn car_arrived(floor: i32) -> Event {
+    Event::CarArrived(floor) // создаём событие прибытия на этаж
+}
+
+/// Двери кабины открыты.
+fn car_door_opened() -> Event {
+    Event::CarDoorOpened // создаём событие открытия дверей
+}
+
+/// Двери кабины закрыты.
+fn car_door_closed() -> Event {
+    Event::CarDoorClosed // создаём событие закрытия дверей
+}
+
+/// Кнопка вызова лифта нажата на заданном этаже.
+fn lobby_call_button_pressed(floor: i32, dir: Direction) -> Event {
+    Event::LobbyCallButtonPressed(floor, dir) // создаём событие вызова с этажа
+}
+
+/// Кнопка этажа нажата в кабине лифта.
+fn car_floor_button_pressed(floor: i32) -> Event {
+    Event::CarFloorButtonPressed(floor) // создаём событие нажатия кнопки в кабине
+}
+
+fn main() {
+    // Создаём последовательность событий для поездки:
+    
+    // 1. Пассажир вызывает лифт с 0 этажа наверх
+    println!("Пассажир на первом этаже нажал кнопку вызова: {:?}",
+        lobby_call_button_pressed(0, Direction::Up));
+    
+    // 2. Лифт приезжает
+    println!("Лифт приехал на первый этаж: {:?}", car_arrived(0));
+    
+    // 3. Двери открываются
+    println!("Дверь лифта открылась: {:?}", car_door_opened());
+    
+    // 4. Пассажир нажимает кнопку 3 этажа
+    println!("Пассажир нажал кнопку третьего этажа: {:?}",
+        car_floor_button_pressed(3));
+    
+    // 5. Двери закрываются
+    println!("Двери лифта закрылись: {:?}", car_door_closed());
+    
+    // 6. Лифт приезжает на 3 этаж
+    println!("Лифт прибыл на третий этаж: {:?}", car_arrived(3));
+}
+
+------------- Задание 6
+
+/// Операции, которые могут быть в арифметическом выражении
+#[derive(Debug)]
+enum Operation {
+    Add, // сложение
+    Sub, // вычитание
+    Mul, // умножение
+    Div, // деление
+}
+
+/// Узел арифметического дерева
+#[derive(Debug)]
+enum Expression {
+    /// Числовое значение (лист дерева)
+    Number(i32),
+    /// Бинарная операция (левый операнд, операция, правый операнд)
+    BinaryOp(Box<Expression>, Operation, Box<Expression>),
+}
+
+/// Функция для вычисления значения выражения
+fn evaluate(expr: &Expression) -> i32 {
+    match expr {
+        // Если это число - просто возвращаем его
+        Expression::Number(value) => *value,
+        
+        // Если это бинарная операция - вычисляем левое и правое поддеревья,
+        // затем применяем операцию
+        Expression::BinaryOp(left, op, right) => {
+            let left_val = evaluate(left);   // рекурсивно вычисляем левое поддерево
+            let right_val = evaluate(right); // рекурсивно вычисляем правое поддерево
+            
+            // Применяем операцию в зависимости от её типа
+            match op {
+                Operation::Add => left_val + right_val,
+                Operation::Sub => left_val - right_val,
+                Operation::Mul => left_val * right_val,
+                Operation::Div => left_val / right_val,
+            }
+        }
+    }
+}
+
+/// Вспомогательные функции для удобного создания выражений
+fn number(value: i32) -> Expression {
+    Expression::Number(value)
+}
+
+fn add(left: Expression, right: Expression) -> Expression {
+    Expression::BinaryOp(Box::new(left), Operation::Add, Box::new(right))
+}
+
+fn sub(left: Expression, right: Expression) -> Expression {
+    Expression::BinaryOp(Box::new(left), Operation::Sub, Box::new(right))
+}
+
+fn mul(left: Expression, right: Expression) -> Expression {
+    Expression::BinaryOp(Box::new(left), Operation::Mul, Box::new(right))
+}
+
+fn div(left: Expression, right: Expression) -> Expression {
+    Expression::BinaryOp(Box::new(left), Operation::Div, Box::new(right))
+}
+
+
+fn main() {
+    // Создаём выражение (10 + 9) + ((3 - 4) * 5)
+    let expr = add(
+        add(number(10), number(9)),              // (10 + 9)
+        mul(
+            sub(number(3), number(4)),            // (3 - 4)
+            number(5)                              // 5
+        )                                          // ((3 - 4) * 5)
+    );                                             // (10 + 9) + ((3 - 4) * 5)
+    
+    // Вычисляем значение выражения
+    let result = evaluate(&expr);
+    println!("Результат: {}", result); // Должно быть: (19) + (-1 * 5) = 19 - 5 = 14
+}
