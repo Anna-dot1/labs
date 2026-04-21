@@ -1,0 +1,329 @@
+-----------------------------------------------------18 задание
+
+pub fn luhn(cc_number: &str) -> bool {
+    // Собираем цифры, игнорируя пробелы, и проверяем допустимые символы
+    let mut digits = Vec::new();
+    for c in cc_number.chars() {
+        if c.is_whitespace() {
+            continue;
+        }
+        if let Some(digit) = c.to_digit(10) {
+            digits.push(digit);
+        } else {
+            // Недопустимый символ (не цифра и не пробел)
+            return false;
+        }
+    }
+
+    // По алгоритму номер должен содержать минимум 2 цифры
+    if digits.len() < 2 {
+        return false;
+    }
+
+    let mut sum = 0;
+    let mut double = false;
+
+    // Проходим цифры справа налево
+    for &digit in digits.iter().rev() {
+        let mut val = digit;
+        if double {
+            val *= 2;
+            if val > 9 {
+                val -= 9; // эквивалентно сложению цифр
+            }
+        }
+        sum += val;
+        double = !double;
+    }
+
+    sum % 10 == 0
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    // Исходные тесты (должны проходить после исправления)
+    #[test]
+    fn test_valid_cc_number() {
+        assert!(luhn("4263 9826 4026 9299"));
+        assert!(luhn("4539 3195 0343 6467"));
+        assert!(luhn("7992 7398 713"));
+    }
+
+    #[test]
+    fn test_invalid_cc_number() {
+        assert!(!luhn("4223 9826 4026 9299"));
+        assert!(!luhn("4539 3195 0343 6476"));
+        assert!(!luhn("8273 1232 7352 0569"));
+    }
+
+    // Новые тесты, выявляющие ошибки в исходной реализации
+    #[test]
+    fn test_empty_string() {
+        assert!(!luhn(""));
+    }
+
+    #[test]
+    fn test_single_digit() {
+        assert!(!luhn("0"));
+        assert!(!luhn("5"));
+    }
+
+    #[test]
+    fn test_only_spaces() {
+        assert!(!luhn("   "));
+        assert!(!luhn(" \t\n "));
+    }
+
+    #[test]
+    fn test_less_than_two_digits() {
+        assert!(!luhn("1"));
+        assert!(!luhn(" 9 "));
+    }
+
+    #[test]
+    fn test_invalid_characters() {
+        assert!(!luhn("123a45"));
+        assert!(!luhn("abc"));
+        assert!(!luhn("4539 3195 0343 6476!"));
+    }
+
+    // Дополнительные корректные тесты
+    #[test]
+    fn test_valid_without_spaces() {
+        assert!(luhn("4263982640269299"));
+        assert!(luhn("4539319503436467"));
+    }
+
+    #[test]
+    fn test_invalid_with_correct_length() {
+        assert!(!luhn("4263982640269298"));
+        assert!(!luhn("4539319503436468"));
+    }
+}
+
+-----------------------------------------------------19 задание
+
+/// Операция выполняемая над двумя выражениями.
+#[derive(Debug)]
+enum Operation {
+    Add,
+    Sub,
+    Mul,
+    Div,
+}
+
+/// Операция в форме узла дерева.
+#[derive(Debug)]
+enum Expression {
+    /// Операция выполняемая над двумя выражениями.
+    Op {
+        op: Operation,
+        left: Box<Expression>,
+        right: Box<Expression>,
+    },
+    /// значение
+    Value(i64),
+}
+
+#[derive(PartialEq, Eq, Debug)]
+struct DivideByZeroError;
+
+// Изменённая реализация: возвращает Result, обрабатывая деление на ноль.
+fn eval(e: Expression) -> Result<i64, DivideByZeroError> {
+    match e {
+        Expression::Op { op, left, right } => {
+            // Рекурсивно вычисляем левое и правое подвыражения,
+            // если какое-то вернуло ошибку, немедленно её возвращаем.
+            let left_val = eval(*left)?;
+            let right_val = eval(*right)?;
+            match op {
+                Operation::Add => Ok(left_val + right_val),
+                Operation::Sub => Ok(left_val - right_val),
+                Operation::Mul => Ok(left_val * right_val),
+                Operation::Div => {
+                    if right_val == 0 {
+                        Err(DivideByZeroError)
+                    } else {
+                        Ok(left_val / right_val)
+                    }
+                }
+            }
+        }
+        Expression::Value(v) => Ok(v),
+    }
+}
+
+#[test]
+fn test_error() {
+    assert_eq!(
+        eval(Expression::Op {
+            op: Operation::Div,
+            left: Box::new(Expression::Value(99)),
+            right: Box::new(Expression::Value(0)),
+        }),
+        Err(DivideByZeroError)
+    );
+}
+
+#[test]
+fn test_nested_error() {
+    // Проверяем, что ошибка всплывает из глубоко вложенного деления на ноль.
+    let expr = Expression::Op {
+        op: Operation::Add,
+        left: Box::new(Expression::Value(5)),
+        right: Box::new(Expression::Op {
+            op: Operation::Div,
+            left: Box::new(Expression::Value(10)),
+            right: Box::new(Expression::Value(0)),
+        }),
+    };
+    assert_eq!(eval(expr), Err(DivideByZeroError));
+}
+
+#[test]
+fn test_success() {
+    let expr = Expression::Op {
+        op: Operation::Mul,
+        left: Box::new(Expression::Op {
+            op: Operation::Add,
+            left: Box::new(Expression::Value(2)),
+            right: Box::new(Expression::Value(3)),
+        }),
+        right: Box::new(Expression::Value(4)),
+    };
+    assert_eq!(eval(expr), Ok(20));
+}
+
+fn main() {
+    let expr = Expression::Op {
+        op: Operation::Sub,
+        left: Box::new(Expression::Value(20)),
+        right: Box::new(Expression::Value(10)),
+    };
+    println!("выражение: {expr:?}");
+    // Теперь eval возвращает Result, поэтому используем вывод с обработкой.
+    match eval(expr) {
+        Ok(result) => println!("результат: {result}"),
+        Err(DivideByZeroError) => println!("ошибка: деление на ноль"),
+    }
+}
+
+-----------------------------------------------------20 задание
+
+// TODO: Удалите эту строчку, когда все будет готово.
+// #![allow(unused_imports, unused_variables, dead_code)]
+
+mod ffi {
+    use std::os::raw::{c_char, c_int};
+    #[cfg(not(target_os = "macos"))]
+    use std::os::raw::{c_long, c_uchar, c_ulong, c_ushort};
+
+    // См. неопределенные типы (opaque) https://doc.rust-lang.org/nomicon/ffi.html.
+    #[repr(C)]
+    pub struct DIR {
+        _data: [u8; 0],
+        _marker: core::marker::PhantomData<(*mut u8, core::marker::PhantomPinned)>,
+    }
+
+    // Раскладка согласно ман странице Linux для функции readdir(3), где ino_t и
+    // off_t соответствуют определениям в
+    // /usr/include/x86_64-linux-gnu/{sys/types.h, bits/typesizes.h}.
+    #[cfg(not(target_os = "macos"))]
+    #[repr(C)]
+    pub struct dirent {
+        pub d_ino: c_ulong,
+        pub d_off: c_long,
+        pub d_reclen: c_ushort,
+        pub d_type: c_uchar,
+        pub d_name: [c_char; 256],
+    }
+
+    // Раскладка в соответствии в ман страницей macOS для dir(5).
+    #[cfg(all(target_os = "macos"))]
+    #[repr(C)]
+    pub struct dirent {
+        pub d_fileno: u64,
+        pub d_seekoff: u64,
+        pub d_reclen: u16,
+        pub d_namlen: u16,
+        pub d_type: u8,
+        pub d_name: [c_char; 1024],
+    }
+
+    unsafe extern "C" {
+        pub unsafe fn opendir(s: *const c_char) -> *mut DIR;
+
+        #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
+        pub unsafe fn readdir(s: *mut DIR) -> *const dirent;
+
+        // См. https://github.com/rust-lang/libc/issues/414 и раздел
+        // _DARWIN_FEATURE_64_BIT_INODE в ман страницах macOS для stat(2).
+        //
+        // "Platforms that existed before these updates were available" это ссылка на
+        // macOS (в противоположность iOS / wearOS / и пр.) на Intel и PowerPC.
+        #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+        #[link_name = "readdir$INODE64"]
+        pub unsafe fn readdir(s: *mut DIR) -> *const dirent;
+
+        pub unsafe fn closedir(s: *mut DIR) -> c_int;
+    }
+}
+
+use std::ffi::{CStr, CString, OsStr, OsString};
+use std::os::unix::ffi::OsStrExt;
+
+#[derive(Debug)]
+struct DirectoryIterator {
+    path: CString,
+    dir: *mut ffi::DIR,
+}
+
+impl DirectoryIterator {
+    fn new(path: &str) -> Result<DirectoryIterator, String> {
+        // Преобразуем путь в CString (с нулевым терминатором)
+        let c_path = CString::new(path).map_err(|_| "Некорректный путь: содержит нулевой байт".to_string())?;
+        
+        // Открываем директорию
+        let dir = unsafe { ffi::opendir(c_path.as_ptr()) };
+        if dir.is_null() {
+            // Получаем последнюю ошибку ОС
+            let err = std::io::Error::last_os_error();
+            return Err(format!("Не удалось открыть директорию '{}': {}", path, err));
+        }
+        
+        Ok(DirectoryIterator { path: c_path, dir })
+    }
+}
+
+impl Iterator for DirectoryIterator {
+    type Item = OsString;
+    fn next(&mut self) -> Option<OsString> {
+        // Читаем следующую запись
+        let entry = unsafe { ffi::readdir(self.dir) };
+        if entry.is_null() {
+            return None;
+        }
+        // Получаем имя файла как массив байт, оканчивающийся нулём
+        let name_ptr = unsafe { &(*entry).d_name as *const [std::os::raw::c_char] };
+        let c_str = unsafe { CStr::from_ptr(name_ptr as *const _) };
+        // Преобразуем в OsString, сохраняя любые байты
+        let os_str = OsStr::from_bytes(c_str.to_bytes());
+        Some(os_str.to_os_string())
+    }
+}
+
+impl Drop for DirectoryIterator {
+    fn drop(&mut self) {
+        if !self.dir.is_null() {
+            unsafe { ffi::closedir(self.dir); }
+        }
+    }
+}
+
+fn main() -> Result<(), String> {
+    let iter = DirectoryIterator::new(".")?;
+    println!("файлы: {:#?}", iter.collect::<Vec<_>>());
+    Ok(())
+}
